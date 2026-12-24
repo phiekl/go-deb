@@ -1,0 +1,76 @@
+# SPDX-FileCopyrightText: 2026 Philip Eklöf
+#
+# SPDX-License-Identifier: CC0-1.0
+
+---
+name: Go
+on: ["push", "pull_request"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # The tests that compare with dpkg fail instead of being skipped without it.
+    env:
+      DEB_REQUIRE_TOOLS: 1
+    steps:
+      - uses: actions/checkout@v5
+
+      # The tools the tests compare with, required by DEB_REQUIRE_TOOLS. The
+      # runner has dpkg already, and this makes sure of it. xz writes the xz
+      # data with filters that dpkg reads.
+      - name: Install test tools
+        run: sudo apt-get update && sudo apt-get install -y dpkg tar xz-utils
+
+      - name: Print the version of dpkg
+        run: dpkg --version
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.4"
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Install staticcheck
+        run: make tools
+
+      - name: Vet
+        run: make vet
+
+      - name: Test
+        run: make test
+
+      # The numbers in a package have up to 64 bits, and an int has 32 here.
+      - name: Test on 32 bits
+        run: GOARCH=386 make test
+
+      - name: Test with the race detector and a restrictive umask
+        run: umask 077 && make race
+
+  # The runner has the dpkg of an Ubuntu release, which lacks rules that the
+  # library follows. This job compares with the current dpkg.
+  current-dpkg:
+    runs-on: ubuntu-latest
+    container: debian:sid
+    env:
+      DEB_REQUIRE_TOOLS: 1
+    steps:
+      - name: Install test tools
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates dpkg git make passwd tar xz-utils
+
+      - name: Print the version of dpkg
+        run: dpkg --version
+
+      - uses: actions/checkout@v5
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.4"
+          cache: false
+
+      # The steps of a container run as root, and the tests unpack packages
+      # with dpkg as another user.
+      - name: Test
+        run: useradd --create-home tester && su tester -c "make test"
