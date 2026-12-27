@@ -460,11 +460,15 @@ func unpackOver(t *testing.T, pkg []byte, files map[string]string, opts ...strin
 }
 
 // runDpkg runs dpkg with the arguments for the root that unpackOver made.
+//
+// The container images of Debian set force-unsafe-io in /etc/dpkg/dpkg.cfg.d,
+// and dpkg then unpacks some packages that it fails for otherwise. This turns it
+// off, and a test can turn it on again in args.
 func runDpkg(root string, args ...string) error {
 	tmp := filepath.Dir(root)
 	cmd := exec.Command("dpkg", append([]string{
 		"--root=" + root, "--admindir=" + filepath.Join(tmp, "admin"), "--log=" + filepath.Join(tmp, "log"),
-		"--force-not-root", "--force-bad-path", "--force-script-chrootless", "--no-triggers"}, args...)...)
+		"--force-not-root", "--force-bad-path", "--force-script-chrootless", "--no-force-unsafe-io", "--no-triggers"}, args...)...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("%v: %s", err, out)

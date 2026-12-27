@@ -39,6 +39,8 @@ Most tests build their own packages, including damaged ones and ones that
   that only dpkg fails to unpack are compared with what GNU tar extracts.
   Packages with a path through one of their own symlinks are unpacked over
   several roots and as an upgrade, where dpkg puts the files in other places.
+  The tests turn `force-unsafe-io` off, which the container images of Debian
+  set, as dpkg then unpacks more packages.
 - `dpkg --unpack` and `dpkg --configure` check that dpkg fails or installs
   something else where the package has a warning, and that it installs what
   `Data` shows where there is none. Some packages are unpacked over a root that
