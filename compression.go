@@ -507,7 +507,9 @@ func xzCheckSupported(br *bufio.Reader) error {
 // a row up to the end, or up to data that doesn't start with the gzip
 // magic, which it ignores. Data that doesn't start with the magic at all
 // is read as it is. Like zlib, it checks the header checksum where there
-// is one, and the checksum and length after each member.
+// is one, and the checksum and length after each member. A member that ends
+// early or has a wrong header is an error, as in zlib before 1.3.2. dpkg
+// doesn't notice these with zlib 1.3.2, and can install a part of the data.
 type gzipReader struct {
 	br     *bufio.Reader
 	f      io.ReadCloser

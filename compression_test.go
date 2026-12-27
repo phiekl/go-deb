@@ -166,7 +166,8 @@ func compressionCases(t testing.TB) []struct {
 	err               error
 	// differs is set for a member that dpkg reads and go-deb doesn't.
 	differs bool
-	// varies is set for a member that only some releases of dpkg read.
+	// varies is set for a member that dpkg reads or not, depending on its
+	// release or on that of zlib.
 	varies bool
 	// want is what go-deb reads from a member of several streams, of which
 	// dpkg reads only the first.
@@ -204,18 +205,22 @@ func compressionCases(t testing.TB) []struct {
 		{name: "gzip followed by junk", compression: "gzip", member: append(bytes.Clone(gz), "junk"...)},
 		{name: "gzip followed by a byte of the magic", compression: "gzip", member: append(bytes.Clone(gz), 0x1f)},
 		{name: "gzip of plain data", compression: "gzip", member: tb},
-		{name: "gzip cut short", compression: "gzip", member: gz[:len(gz)-10], err: ErrCorrupt},
-		{name: "gzip of a second member cut short", compression: "gzip", member: append(bytes.Clone(gz), gz[:20]...), err: ErrCorrupt},
+		// With zlib 1.3.2, dpkg takes gzip data that ends early as complete. It
+		// ignores a member that fails before any of its data is read, and
+		// copies data that starts with the magic and has a wrong method or
+		// unknown flags. It fails for all of these with an older zlib.
+		{name: "gzip cut short", compression: "gzip", member: gz[:len(gz)-10], err: ErrCorrupt, varies: true},
+		{name: "gzip of a second member cut short", compression: "gzip", member: append(bytes.Clone(gz), gz[:20]...), err: ErrCorrupt, varies: true},
 		{name: "gzip of a wrong checksum", compression: "gzip", member: badCRC, err: ErrCorrupt},
-		{name: "gzip of reserved flags", compression: "gzip", member: reserved, err: ErrCorrupt},
+		{name: "gzip of reserved flags", compression: "gzip", member: reserved, err: ErrCorrupt, varies: true},
 		{name: "gzip of a long name", compression: "gzip", member: gzipRaw(8, nil, bytes.Repeat([]byte("n"), 600), nil, false, false, false, tb)},
 		{name: "gzip of a long comment", compression: "gzip", member: gzipRaw(8, nil, nil, bytes.Repeat([]byte("c"), 600), false, false, false, tb)},
 		{name: "gzip of every header field", compression: "gzip", member: gzipRaw(8, []byte("extra"), []byte("name"), []byte("comment"), true, false, false, tb)},
-		{name: "gzip of a wrong header checksum", compression: "gzip", member: gzipRaw(8, nil, []byte("name"), nil, true, true, false, tb), err: ErrCorrupt},
-		{name: "gzip of an unknown method", compression: "gzip", member: gzipRaw(7, nil, nil, nil, false, false, false, tb), err: ErrCorrupt},
+		{name: "gzip of a wrong header checksum", compression: "gzip", member: gzipRaw(8, nil, []byte("name"), nil, true, true, false, tb), err: ErrCorrupt, varies: true},
+		{name: "gzip of an unknown method", compression: "gzip", member: gzipRaw(7, nil, nil, nil, false, false, false, tb), err: ErrCorrupt, varies: true},
 		{name: "gzip of a wrong length", compression: "gzip", member: gzipRaw(8, nil, nil, nil, false, false, true, tb), err: ErrCorrupt},
 		{name: "gzip cut in its header", compression: "gzip", member: gzipRaw(8, nil, []byte("name"), nil, false, false, false, tb)[:12], err: ErrCorrupt},
-		{name: "gzip cut in its trailer", compression: "gzip", member: gz[:len(gz)-3], err: ErrCorrupt},
+		{name: "gzip cut in its trailer", compression: "gzip", member: gz[:len(gz)-3], err: ErrCorrupt, varies: true},
 		{name: "xz", compression: "xz", member: xzData},
 		{name: "xz of two streams", compression: "xz", member: slices.Concat(xz1, xz2), want: tb},
 		{name: "xz of two streams and junk", compression: "xz", member: slices.Concat(xz1, xz2, []byte("junk")), want: tb},

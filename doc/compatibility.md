@@ -19,6 +19,10 @@ before 1.23.6.
 - gzip data is read as zlib's `gzread` reads it. Members in a row are joined,
   data after them that isn't gzip is ignored, and data that doesn't start as
   gzip is read as it is.
+- A gzip member that ends early or has a wrong header returns `ErrCorrupt`. dpkg
+  fails for it with zlib 1.3.1 and older. With zlib 1.3.2, `dpkg-deb` doesn't
+  notice this. When the data stops between two entries, dpkg then installs the
+  entries before that and reports no error.
 - All streams of xz data and all frames of zstd data are read, and data after
   them that isn't another one is ignored. dpkg reads only the first stream or
   frame. It ignores a small amount of data after that, and fails when there is
