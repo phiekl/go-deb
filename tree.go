@@ -404,7 +404,8 @@ func (b *builder) check(h *Header) error {
 		return errCorrupt("name %q has a \"..\", which GNU tar rejects", h.Name)
 	case b.gnuTar && h.Typeflag == TypeReg && strings.HasSuffix(h.Name, "/"):
 		// GNU tar takes this as a directory, as old formats write one, and
-		// reads what would be the data of the file as the next entries.
+		// reads what would be the data of the file as the next entries, or
+		// leaves it out where it has the fix for CVE-2026-5704.
 		return fmt.Errorf("%w: regular file %q has the name of a directory", ErrUnsupported, h.Name)
 	case !b.gnuTar && strings.Contains(h.Name, "\n"):
 		return errCorrupt("name %q has a newline, which dpkg -i rejects", h.Name)
@@ -440,10 +441,12 @@ const (
 	maxMinor = 1<<20 - 1
 )
 
-// checkLength fails for the names that are too long for Linux, which no
-// tool can unpack there. The path of a file has the slash that it starts
-// with once the package is installed. dpkg -i fails for names that are up to
-// 9 bytes shorter too, as it appends ".dpkg-new" to them.
+// checkLength fails for the names that are too long for Linux. Nothing can
+// open such a path there by its whole name, and dpkg -i fails for it. The path
+// of a file has the slash that it starts with once the package is installed.
+// dpkg -i fails for names that are up to 9 bytes shorter too, as it appends
+// ".dpkg-new" to them. GNU tar with the fix for CVE-2025-45582 extracts some of
+// the longer paths, as it opens their directories one after another.
 //
 // GNU tar extracts the control member to the names as they are spelled, other than
 // the slashes around them. It leaves out the start of a hard link's target up to

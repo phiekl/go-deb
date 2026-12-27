@@ -57,8 +57,11 @@ Most tests build their own packages, including damaged ones and ones that
 
 The tests pass with dpkg 1.22 and with 1.23. `TestDpkgVersionRules` checks what
 dpkg only rejects since 1.23.6, and is skipped with an older dpkg even when
-`DEB_REQUIRE_TOOLS` is set. CI runs the tests with the dpkg of Ubuntu, and in a
-container with the current dpkg of Debian sid.
+`DEB_REQUIRE_TOOLS` is set. A few results of dpkg depend on the release of zlib,
+or on whether GNU tar has the fixes for CVE-2025-45582 and CVE-2026-5704, which
+its version doesn't tell. The tests only check what the library does in these
+cases. CI runs the tests with the dpkg of Ubuntu, and in a container with the
+current dpkg of Debian sid.
 
 Run `make fuzz` to exercise the fuzz targets in the [Makefile](../Makefile).
 Set `FUZZTIME` to change the default of 10 seconds per target.

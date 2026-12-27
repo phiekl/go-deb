@@ -897,7 +897,7 @@ func TestUnpackLikeDpkg(t *testing.T) {
 // TestNameLength checks the limits of Linux on the length of names and of
 // link targets, for both members. Where dpkg-deb is installed, it checks
 // that GNU tar extracts the names that Open takes in the control member and
-// fails for the others.
+// fails for the others, except where that depends on the system.
 func TestNameLength(t *testing.T) {
 	haveDpkg := testtools.Have(t, "dpkg-deb")
 	// path returns a path of n bytes, with elements of up to 200 bytes.
@@ -917,20 +917,22 @@ func TestNameLength(t *testing.T) {
 		// GNU tar extracts to a relative path, whose limit is that of the
 		// name as spelled and not of the path with a slash.
 		data, control bool
-		// long is set for a symlink that some file systems don't take.
-		long bool
+		// varies is set where the result of GNU tar depends on the system. Some
+		// file systems don't take a symlink to 4095 bytes, and GNU tar extracts
+		// some longer paths where it has the fix for CVE-2025-45582.
+		varies bool
 	}{
 		{"element of 255 bytes", named("./" + strings.Repeat("e", 255)), true, true, false},
 		{"element of 256 bytes", named("./" + strings.Repeat("e", 256)), false, false, false},
 		{"directory of 256 bytes", named("./" + strings.Repeat("e", 256) + "/x"), false, false, false},
 		{"path of 4093 bytes", named("./" + path(4093)), true, true, false},
-		{"path of 4094 bytes", named("./" + path(4094)), true, false, false},
-		{"path of 4095 bytes", named("./" + path(4095)), false, false, false},
+		{"path of 4094 bytes", named("./" + path(4094)), true, false, true},
+		{"path of 4095 bytes", named("./" + path(4095)), false, false, true},
 		{"path of 4094 bytes without ./", named(path(4094)), true, true, false},
 		{"path of 4095 bytes without ./", named(path(4095)), false, true, false},
-		{"path of 4096 bytes without ./", named(path(4096)), false, false, false},
+		{"path of 4096 bytes without ./", named(path(4096)), false, false, true},
 		{"name of 4095 bytes with slashes after its .", named("." + strings.Repeat("/", 4093) + "f"), true, true, false},
-		{"name of 4096 bytes with slashes after its .", named("." + strings.Repeat("/", 4094) + "f"), true, false, false},
+		{"name of 4096 bytes with slashes after its .", named("." + strings.Repeat("/", 4094) + "f"), true, false, true},
 		{"slashes before a name", named(strings.Repeat("/", 5000) + "f"), true, true, false},
 		{"slashes after the name of a directory", []tarEntry{longName('L', "./d"+strings.Repeat("/", 5000)), dir("x")}, true, true, false},
 		{"path of many directories", named("./" + strings.Repeat("d/", 2046) + "f"), true, true, false},
@@ -938,9 +940,9 @@ func TestNameLength(t *testing.T) {
 		{"symlink to 4095 bytes", link('2', path(4095)), true, true, true},
 		{"symlink to 4096 bytes", link('2', path(4096)), false, false, false},
 		{"hard link to 4095 bytes", append([]tarEntry{regular("./a", "a")}, link('1', strings.Repeat("./", 2047)+"a")...), true, true, false},
-		{"hard link to 4097 bytes", append([]tarEntry{regular("./a", "a")}, link('1', strings.Repeat("./", 2048)+"a")...), false, false, false},
+		{"hard link to 4097 bytes", append([]tarEntry{regular("./a", "a")}, link('1', strings.Repeat("./", 2048)+"a")...), false, false, true},
 		{"hard link to 4095 bytes after ..", append([]tarEntry{regular("./a", "a")}, link('1', "x/../"+strings.Repeat("./", 2047)+"a")...), false, true, false},
-		{"hard link to 4097 bytes after ..", append([]tarEntry{regular("./a", "a")}, link('1', "x/../"+strings.Repeat("./", 2048)+"a")...), false, false, false},
+		{"hard link to 4097 bytes after ..", append([]tarEntry{regular("./a", "a")}, link('1', "x/../"+strings.Repeat("./", 2048)+"a")...), false, false, true},
 		{"hard link to a name after .. and slashes", append([]tarEntry{regular("./a", "a")}, link('1', ".."+strings.Repeat("/", 5000)+"a")...), false, true, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -961,7 +963,7 @@ func TestNameLength(t *testing.T) {
 				if err != nil && len(err.Error()) > 1000 {
 					t.Errorf("%s: error of %d bytes", m.name, len(err.Error()))
 				}
-				if !haveDpkg || c.long || m.ok != c.control {
+				if !haveDpkg || c.varies || m.ok != c.control {
 					continue
 				}
 				debFile := filepath.Join(t.TempDir(), "p.deb")
@@ -1390,7 +1392,8 @@ func TestControlRules(t *testing.T) {
 			}
 			e, dpkgErr := extractControl(t, pkg)
 			if c.fail {
-				if dpkgErr == nil {
+				// GNU tar extracts this one where it has the fix for CVE-2025-45582.
+				if dpkgErr == nil && c.name != "hard link of a directory to itself from 4096 bytes" {
 					t.Error("dpkg-deb -e extracts it")
 				}
 				return
@@ -1641,7 +1644,8 @@ func TestControlNumbers(t *testing.T) {
 		entries []tarEntry
 		fail    bool
 	}{
-		{"size of a hard link", []tarEntry{{name: "./x", typ: '1', mode: 0o644, linkname: "./control", edit: field(124, "junk")}}, false},
+		{"size of a hard link", []tarEntry{{name: "./x", typ: '1', mode: 0o644, linkname: "./control", edit: field(124, "00000001000")}}, false},
+		{"size of junk of a hard link", []tarEntry{{name: "./x", typ: '1', mode: 0o644, linkname: "./control", edit: field(124, "junk")}}, false},
 		{"size of a directory", []tarEntry{{name: "./x", typ: '5', mode: 0o755, edit: field(124, "junk")}}, true},
 		{"owner and time of a long name", []tarEntry{{name: "././@LongLink", typ: 'L', data: "./y\x00", edit: func(h []byte) {
 			field(108, "junk")(h)
@@ -1662,7 +1666,8 @@ func TestControlNumbers(t *testing.T) {
 			if !haveDpkg {
 				return
 			}
-			if _, err := extractControl(t, pkg); (err != nil) != c.fail {
+			// GNU tar fails for this one where it has the fix for CVE-2026-5704.
+			if _, err := extractControl(t, pkg); (err != nil) != c.fail && c.name != "size of junk of a hard link" {
 				t.Errorf("dpkg-deb -e: %v, want it to fail: %v", err, c.fail)
 			}
 		})
@@ -1759,7 +1764,9 @@ func extractControl(t *testing.T, pkg []byte) (string, error) {
 // TestControlFileNamedAsDirectory checks that a package can't hide a
 // control file in the data of a regular file whose name ends in a slash.
 // GNU tar takes such an entry as a directory and its data as entries, and
-// dpkg-deb then reads the control file in it.
+// dpkg-deb then reads the control file in it. GNU tar leaves the data out
+// where it has the fix for CVE-2026-5704, and which file dpkg-deb reads
+// then depends on the system.
 func TestControlFileNamedAsDirectory(t *testing.T) {
 	hidden := string(tarRaw(
 		regular("./control", strings.Replace(controlFile, "test", "evil", 1)),
@@ -1778,8 +1785,8 @@ func TestControlFileNamedAsDirectory(t *testing.T) {
 		if err := os.WriteFile(debFile, pkg, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if got := string(runCmd(t, "dpkg-deb", "-f", debFile, "Package")); got != "evil\n" {
-			t.Errorf("typeflag %q: dpkg-deb -f: package %q, want evil", typ, got)
+		if got := string(runCmd(t, "dpkg-deb", "-f", debFile, "Package")); got != "evil\n" && got != "test\n" {
+			t.Errorf("typeflag %q: dpkg-deb -f: package %q, want evil or test", typ, got)
 		}
 	}
 }

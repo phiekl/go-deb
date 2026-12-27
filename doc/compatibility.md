@@ -60,12 +60,13 @@ before 1.23.6.
   member, it ends at that size at the latest, as in dpkg.
 - A GNU long name or link target longer than 64 KiB returns `ErrLimit`, as
   does a member past the limits of `Options`. dpkg has no such limits.
-- A name that no tool can unpack on Linux returns `ErrCorrupt`. That is an
-  element of a path of more than 255 bytes, or a path or link target of more
-  than 4095 bytes. The slash that a path starts with counts in the data member.
-  In the control member, each byte of the name as spelled counts, other than the
+- A name that is too long for Linux returns `ErrCorrupt`. That is an element of
+  a path of more than 255 bytes, or a path or link target of more than 4095
+  bytes. The slash that a path starts with counts in the data member. In the
+  control member, each byte of the name as spelled counts, other than the
   slashes around it. Only the part after the last `..` counts for the target of
-  a hard link there.
+  a hard link there. GNU tar extracts some of the longer paths where it has the
+  fix for CVE-2025-45582, but nothing can open them by their whole name.
 - A device whose major number is above 4095 or whose minor number is above
   1048575 returns `ErrCorrupt` too, as Linux has no such devices.
 
@@ -86,8 +87,10 @@ member as GNU tar lays it out.
   and dpkg can then read another control file or maintainer script than the
   member shows at first sight. No real package has these.
 - A regular file whose name ends in a slash returns `ErrUnsupported` too. GNU
-  tar takes it for a directory, and reads its data as the next entries. In the
-  data member it is a file, as in `dpkg -i`.
+  tar takes it for a directory, and reads its data as the next entries, which
+  can have another control file. GNU tar leaves the data out where it has the
+  fix for CVE-2026-5704, and what dpkg installs then depends on the system. In
+  the data member the entry is a file, as in `dpkg -i`.
 
 `dpkg -i` opens each file at the top of the member before it reads any. It fails
 for a directory, a device and a symlink that doesn't lead to a file, and never
